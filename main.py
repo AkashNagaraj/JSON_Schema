@@ -26,6 +26,63 @@ research_paper_mapping = {
   "version": ["github_tags", "zenodo_version"]
 }
 
+def call_semantic_scholar(doi_or_title):
+    url = f"https://api.semanticscholar.org/graph/v1/paper/{doi_or_title}?fields=title,abstract,authors"
+    resp = requests.get(url)
+    if resp.status_code == 200:
+        return resp.json()
+    return None
+
+def call_openalex(doi):
+    url = f"https://api.openalex.org/works/https://doi.org/{doi}"
+    resp = requests.get(url)
+    if resp.status_code == 200:
+        return resp.json()
+    return None
+
+def call_crossref(doi):
+    url = f"https://api.crossref.org/works/{doi}"
+    resp = requests.get(url)
+    if resp.status_code == 200:
+        return resp.json()
+    return None
+
+# GitHub CFF, Zenodo, DBLP, etc. would have similar wrappers...
+
+
+# ----------------
+# Orchestrator
+# ----------------
+API_FUNCTIONS = {
+    "semantic_scholar": call_semantic_scholar,
+    "openalex": call_openalex,
+    "crossref": call_crossref,
+    # add "github_cff": call_github_cff, etc.
+}
+
+def get_field_data(field, query_value):
+    """
+    Get data for a given research paper field using the API mapping.
+    :param field: The field name from research_paper_mapping
+    :param query_value: DOI, title, or repo URL depending on API
+    """
+    if field not in research_paper_mapping:
+        raise ValueError(f"Unknown field: {field}")
+    
+    for api_name in research_paper_mapping[field]:
+        api_func = API_FUNCTIONS.get(api_name)
+        if api_func is None:
+            continue  # API not implemented yet
+        
+        print(f"Trying {api_name} for field '{field}'...")
+        result = api_func(query_value)
+        if result:
+            print(f"✅ Data found using {api_name}")
+            return result
+    
+    print(f"❌ No data found for field '{field}'")
+    return None
+
 
 def extract_title_from_bibtex(file_path):
     with open(file_path, "r") as f:
@@ -90,7 +147,7 @@ def preprocesing():
     #     print(data.keys())
 
 
-def main():
+def main_research_paper():
     preprocesing()
     # LLM to identify which keys can be extracted from crossref and which cant
     # Extract respective API data
@@ -98,10 +155,18 @@ def main():
     bib_title = extract_title_from_bibtex("data/test_case_1/NIPS-2017-attention-is-all-you-need-Bibtex.txt")
     print("Title:", bib_title)
     metadata = get_metadata_from_crossref(bib_title)
-    print(metadata)
+    doi = metadata["doi"]
+    print(call_crossref(doi))
+    # print(call_openalex(doi))
+    # print(call_semantic_scholar(doi))
+    abstract_data = get_field_data("abstract", doi)
+
 
     # Generate remaining data
 
 
+def main():
+    main_research_paper()
+    
 if __name__=="__main__":
     main()
